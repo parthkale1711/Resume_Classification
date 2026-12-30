@@ -1,0 +1,6 @@
+Model,Test_Accuracy,Test_Precision_Macro,Test_Recall_Macro,Test_F1_Macro,CV_F1_Mean,CV_F1_Std
+Linear SVM,1.0,1.0,1.0,1.0,1.0,0.0
+Logistic Regression,1.0,1.0,1.0,1.0,0.9829,0.0343
+Random Forest,1.0,1.0,1.0,1.0,0.9673,0.0401
+Multinomial Naive Bayes,1.0,1.0,1.0,1.0,0.9403,0.077
+Decision Tree,0.9375,0.9583,0.9375,0.9416,0.9494,0.0711
