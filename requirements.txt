@@ -9,3 +9,4 @@ pymupdf
 streamlit
 jupyter
 joblib
+pypdf
