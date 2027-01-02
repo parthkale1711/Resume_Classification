@@ -8,8 +8,25 @@ import pandas as pd
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MODELS_DIR = PROJECT_ROOT / "models"
-REPORTS_DIR = PROJECT_ROOT / "reports"
+
+
+def _resolve_dir(primary: str, fallback: str) -> Path:
+    candidates = [
+        PROJECT_ROOT / primary,
+        PROJECT_ROOT / fallback,
+        Path(__file__).resolve().parent / primary,
+        Path(__file__).resolve().parent / fallback,
+        Path.cwd() / primary,
+        Path.cwd() / fallback,
+    ]
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return PROJECT_ROOT / primary
+
+
+MODELS_DIR = _resolve_dir("Models", "models")
+REPORTS_DIR = _resolve_dir("Reports", "reports")
 
 st.set_page_config(
     page_title="Resume Classifier",
@@ -18,11 +35,39 @@ st.set_page_config(
 )
 
 
+def _find_artifact_files() -> tuple[Path | None, Path | None, Path]:
+    candidate_dirs = [
+        PROJECT_ROOT / "Models",
+        PROJECT_ROOT / "models",
+        Path(__file__).resolve().parent / "Models",
+        Path(__file__).resolve().parent / "models",
+        Path.cwd() / "Models",
+        Path.cwd() / "models",
+    ]
+    for directory in candidate_dirs:
+        vec_path = directory / "tfidf_vectorizer.joblib"
+        clf_path = directory / "resume_classifier.joblib"
+        if vec_path.is_file() and clf_path.is_file():
+            return vec_path, clf_path, directory
+    return None, None, MODELS_DIR
+
+
 @st.cache_resource
 def load_artifacts():
-    vectorizer = joblib.load(MODELS_DIR / "tfidf_vectorizer.joblib")
-    model = joblib.load(MODELS_DIR / "resume_classifier.joblib")
-    return vectorizer, model
+    vec_path, clf_path, resolved_models_dir = _find_artifact_files()
+    if vec_path is None or clf_path is None:
+        present = sorted(
+            str(p.relative_to(PROJECT_ROOT))
+            for p in PROJECT_ROOT.rglob("*")
+            if p.is_file()
+        )[:50]
+        raise FileNotFoundError(
+            f"Missing joblib artifacts under {PROJECT_ROOT} (checked {resolved_models_dir}). "
+            f"Files found: {present}"
+        )
+    vectorizer = joblib.load(vec_path)
+    model = joblib.load(clf_path)
+    return vectorizer, model, resolved_models_dir
 
 
 def clean_text(text: str) -> str:
@@ -56,10 +101,14 @@ def extract_uploaded_text(uploaded_file) -> str:
             from pypdf import PdfReader
 
             reader = PdfReader(BytesIO(raw_bytes))
-            return "\n".join(page.extract_text() or "" for page in reader.pages)
+            extracted = "\n".join(page.extract_text() or "" for page in reader.pages).strip()
+            if extracted:
+                return extracted
+            st.warning("No extractable text found in this PDF (it may be scanned). Paste text manually.")
+            return ""
         except Exception as exc:
             st.warning(f"PDF parsing fallback used: {exc}")
-            return raw_bytes.decode("utf-8", errors="ignore")
+            return ""
 
     return raw_bytes.decode("utf-8", errors="ignore")
 
@@ -68,9 +117,9 @@ st.title("Intelligent Resume Classification System")
 st.caption("TF-IDF (1,2-grams) + scikit-learn classifier trained on 77 deduplicated resumes")
 
 try:
-    vectorizer, model = load_artifacts()
+    vectorizer, model, active_models_dir = load_artifacts()
 except Exception as exc:
-    st.error(f"Failed to load model artifacts from `models/`: {exc}")
+    st.error(f"Failed to load model artifacts: {exc}")
     st.stop()
 
 tab_predict, tab_eval = st.tabs(["Classify Resume", "Model Evaluation"])
